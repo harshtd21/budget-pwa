@@ -252,6 +252,31 @@ input {
   z-index: 50;
 }
 
+#fab.hidden {
+  display: none;
+}
+
+#import-statement-btn {
+  position: fixed;
+  right: 24px;
+  bottom: calc(150px + env(safe-area-inset-bottom));
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  z-index: 50;
+}
+
+#import-statement-btn.hidden {
+  display: none;
+}
+
 /* ---------- Bottom nav ---------- */
 
 .bottom-nav {
@@ -695,6 +720,41 @@ input {
 .item-title {
   font-size: 15px;
   font-weight: 600;
+}
+
+.import-row {
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.import-row-fields {
+  flex: 1;
+  min-width: 0;
+}
+
+.import-row-line {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+  overflow-wrap: break-word;
+}
+
+.import-row-inputs {
+  display: flex;
+  gap: 8px;
+}
+
+.import-row-inputs .field-input {
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+.si-include {
+  margin-top: 4px;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
 }
 
 .item-sub {
