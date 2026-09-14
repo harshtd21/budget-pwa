@@ -62,14 +62,59 @@ App.categories = {
   // Given free text typed into the "Others" field, either reuses an existing
   // category with the same name (case-insensitive) or persists it as a new
   // custom category for that expense type so it's offered again next time.
-  resolveOrCreateCustomCategory: function (name, expenseType) {
+  // `recurring`, if set on a new or existing custom category, flags it to be
+  // surfaced as a suggested chip in the category picker going forward.
+  resolveOrCreateCustomCategory: function (name, expenseType, recurring) {
     var trimmed = name.trim();
-    return App.categories.expenseCategoriesAsync(expenseType).then(function (list) {
+    return Promise.all([App.categories.expenseCategoriesAsync(expenseType), App.db.getAllCustomCategories()]).then(function (r) {
+      var list = r[0], allCustom = r[1];
       var lower = trimmed.toLowerCase();
       var existing = list.find(function (c) { return c.toLowerCase() === lower; });
-      if (existing) return existing;
-      var record = { id: App.utils.uuid(), name: trimmed, expenseType: expenseType, createdAt: new Date().toISOString() };
+      if (existing) {
+        if (recurring) {
+          var customRecord = allCustom.find(function (c) { return c.expenseType === expenseType && c.name.toLowerCase() === lower; });
+          if (customRecord && !customRecord.recurring) {
+            customRecord.recurring = true;
+            return App.db.addCustomCategory(customRecord).then(function () { return existing; });
+          }
+        }
+        return existing;
+      }
+      var record = { id: App.utils.uuid(), name: trimmed, expenseType: expenseType, recurring: !!recurring, createdAt: new Date().toISOString() };
       return App.db.addCustomCategory(record).then(function () { return trimmed; });
+    });
+  },
+
+  // Custom category names flagged recurring for the given expense type —
+  // surfaced as suggested chips at the front of the category picker.
+  recurringNames: function (expenseType) {
+    return App.db.getAllCustomCategories().then(function (allCustom) {
+      return allCustom.filter(function (c) { return c.expenseType === expenseType && c.recurring; }).map(function (c) { return c.name; });
+    });
+  },
+
+  // Distinct trip place names used on past Trip expenses, for the place
+  // autocomplete suggestion list.
+  allTripPlaces: function () {
+    return App.db.getAllTransactions().then(function (all) {
+      var set = {};
+      all.forEach(function (t) {
+        if (t.type === "expense" && t.expenseType === "Trip" && t.place) set[t.place] = true;
+      });
+      return Object.keys(set).sort();
+    });
+  },
+
+  // Bundles everything the expense form's category area needs for a given
+  // expense type in one call: the selectable category list, which of them
+  // are recurring suggestions, and the trip-place autocomplete list.
+  expenseFormContext: function (expenseType) {
+    return Promise.all([
+      App.categories.expenseCategoriesAsync(expenseType),
+      App.categories.recurringNames(expenseType),
+      App.categories.allTripPlaces(),
+    ]).then(function (r) {
+      return { categories: r[0], recurring: r[1], tripPlaces: r[2] };
     });
   },
 

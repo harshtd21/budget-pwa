@@ -158,7 +158,7 @@ App.home = (function () {
     var sign = t.type === "income" ? "+" : "−";
     var cls = t.type === "income" ? "income" : "expense";
     var meta = t.type === "expense" ? u.escapeHtml(t.category) + " · " + u.escapeHtml(t.mode) : u.escapeHtml(t.category);
-    if (t.type === "expense" && t.expenseType === "Trip") meta = '<span class="trip-tag">✈ Trip</span> ' + meta;
+    if (t.type === "expense" && t.expenseType === "Trip") meta = '<span class="trip-tag">✈ ' + (t.place ? u.escapeHtml(t.place) : "Trip") + '</span> ' + meta;
     return (
       '<div class="tx-row" data-tx-id="' + t.id + '">' +
       '<div class="tx-main">' +
@@ -177,19 +177,19 @@ App.home = (function () {
   }
 
   function buildCsv(txs, bankMap, cardMap) {
-    var rows = [["Date", "Type", "Category", "Expense Type", "Mode of Payment", "Account / Card", "Amount", "Note"]];
+    var rows = [["Date", "Type", "Category", "Expense Type", "Trip Place", "Mode of Payment", "Account / Card", "Amount", "Note"]];
     txs.forEach(function (t) {
       if (t.type === "transfer") {
         var fromLabel = t.from === "Bank Account" ? (bankMap[t.fromAccountId] || "Bank Account") : "Bank Refund";
         var toLabel = t.to === "Bank Account" ? (bankMap[t.toAccountId] || "Bank Account") : (cardMap[t.toCardId] || "Credit Card");
-        rows.push([t.date, "Transfer", "", "", "", fromLabel + " -> " + toLabel, u.formatPlain(t.amount), t.note || ""]);
+        rows.push([t.date, "Transfer", "", "", "", "", fromLabel + " -> " + toLabel, u.formatPlain(t.amount), t.note || ""]);
       } else if (t.type === "expense") {
         var linked = "";
         if (t.mode === "Credit Card") linked = cardMap[t.cardId] || "";
         else if (t.mode === "Debit Card" || t.mode === "UPI") linked = bankMap[t.bankAccountId] || "";
-        rows.push([t.date, "Expense", t.category, t.expenseType || "Everyday", t.mode || "", linked, u.formatPlain(t.amount), t.note || ""]);
+        rows.push([t.date, "Expense", t.category, t.expenseType || "Everyday", t.place || "", t.mode || "", linked, u.formatPlain(t.amount), t.note || ""]);
       } else {
-        rows.push([t.date, "Income", t.category, "", "", "", u.formatPlain(t.amount), t.note || ""]);
+        rows.push([t.date, "Income", t.category, "", "", "", "", u.formatPlain(t.amount), t.note || ""]);
       }
     });
     return rows.map(function (r) { return r.map(csvField).join(","); }).join("\r\n");

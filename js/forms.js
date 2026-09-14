@@ -54,7 +54,7 @@ App.forms = (function () {
       return;
     }
     var initialExpenseType = existing ? existing.expenseType || "Everyday" : "Everyday";
-    Promise.all([cats.expenseCategoriesAsync(initialExpenseType), App.db.getAllCreditCards(), App.db.getAllBankAccounts()]).then(function (r) {
+    Promise.all([cats.expenseFormContext(initialExpenseType), App.db.getAllCreditCards(), App.db.getAllBankAccounts()]).then(function (r) {
       buildExpenseForm(existing, initialExpenseType, r[0], r[1], r[2]);
     });
   }
@@ -132,8 +132,11 @@ App.forms = (function () {
 
   var OTHERS_VALUE = "__others__";
 
-  function buildExpenseForm(existing, expenseType, categoryList, cardList, bankList) {
+  function buildExpenseForm(existing, expenseType, formContext, cardList, bankList) {
     var isEdit = !!existing;
+    var categoryList = formContext.categories;
+    var recurringList = formContext.recurring;
+    var tripPlaces = formContext.tripPlaces;
     var date = existing ? existing.date : u.todayISO();
     var amount = existing ? u.formatPlain(existing.amount) : "";
     var mode = existing ? existing.mode : defaultMode(cardList, bankList);
@@ -155,6 +158,7 @@ App.forms = (function () {
       formShell(
         (isEdit ? "Edit " : "Add ") + "Expense",
         '<div class="chip-row" id="f-type-row">' + typeChips + "</div>" +
+          '<div id="f-place-row"></div>' +
           '<label class="field-label">Date</label>' +
           '<input type="date" class="field-input" id="f-date" value="' + date + '">' +
           '<label class="field-label">Amount</label>' +
@@ -181,19 +185,36 @@ App.forms = (function () {
       othersMode = true;
       customCategoryText = existing.category;
     }
+    var recurringChecked = othersMode && recurringList.indexOf(existing.category) > -1;
+    var selectedPlace = existing && existing.place ? existing.place : "";
 
     function renderCategoryRow(list) {
       var container = overlay.querySelector("#f-category-container");
-      var chipsHtml =
-        list.map(function (c) { return chipHtml(c, c, !othersMode && c === selectedCategory, "data-category"); }).join("") +
-        chipHtml("Others", OTHERS_VALUE, othersMode, "data-category");
+      var suggested = list.filter(function (c) { return recurringList.indexOf(c) > -1; });
+      var rest = list.filter(function (c) { return recurringList.indexOf(c) === -1; });
+
+      var suggestedHtml = suggested.length
+        ? '<div class="category-suggested-label">Frequent</div>' +
+          '<div class="chip-row category-suggested-row" id="f-category-suggested">' +
+          suggested.map(function (c) { return chipHtml(c, c, !othersMode && c === selectedCategory, "data-category", false, true); }).join("") +
+          "</div>"
+        : "";
+
+      var listHtml =
+        '<div class="category-list" id="f-category-row">' +
+        rest.map(function (c) { return categoryRowHtml(c, !othersMode && c === selectedCategory); }).join("") +
+        categoryRowHtml("Others", othersMode, OTHERS_VALUE) +
+        "</div>";
+
       container.innerHTML =
-        '<div class="chip-row" id="f-category-row">' + chipsHtml + "</div>" +
+        suggestedHtml +
+        listHtml +
         (othersMode
-          ? '<input type="text" class="field-input" id="f-custom-category" placeholder="Enter category name" value="' + u.escapeHtml(customCategoryText) + '" style="margin-top:8px;">'
+          ? '<input type="text" class="field-input" id="f-custom-category" placeholder="Enter category name" value="' + u.escapeHtml(customCategoryText) + '" style="margin-top:8px;">' +
+            '<label class="recurring-toggle"><input type="checkbox" id="f-recurring-toggle"' + (recurringChecked ? " checked" : "") + '> Suggest this category next time</label>'
           : "");
 
-      container.querySelector("#f-category-row").addEventListener("click", function (e) {
+      function onCategoryClick(e) {
         var btn = e.target.closest("[data-category]");
         if (!btn) return;
         var val = btn.getAttribute("data-category");
@@ -204,7 +225,10 @@ App.forms = (function () {
           selectedCategory = val;
         }
         renderCategoryRow(list);
-      });
+      }
+      var suggestedRow = container.querySelector("#f-category-suggested");
+      if (suggestedRow) suggestedRow.addEventListener("click", onCategoryClick);
+      container.querySelector("#f-category-row").addEventListener("click", onCategoryClick);
 
       if (othersMode) {
         var input = container.querySelector("#f-custom-category");
@@ -212,9 +236,29 @@ App.forms = (function () {
         input.addEventListener("input", function () {
           customCategoryText = input.value;
         });
+        var recurringCb = container.querySelector("#f-recurring-toggle");
+        recurringCb.addEventListener("change", function () {
+          recurringChecked = recurringCb.checked;
+        });
       }
     }
     renderCategoryRow(categoryList);
+
+    function renderPlaceRow() {
+      var row = overlay.querySelector("#f-place-row");
+      if (selectedExpenseType === "Trip") {
+        row.innerHTML =
+          '<label class="field-label">Trip Place</label>' +
+          '<input type="text" class="field-input" id="f-place" list="f-place-list" placeholder="e.g. Goa" value="' + u.escapeHtml(selectedPlace) + '">' +
+          '<datalist id="f-place-list">' + tripPlaces.map(function (p) { return '<option value="' + u.escapeHtml(p) + '">'; }).join("") + "</datalist>";
+        row.querySelector("#f-place").addEventListener("input", function (e) {
+          selectedPlace = e.target.value;
+        });
+      } else {
+        row.innerHTML = "";
+      }
+    }
+    renderPlaceRow();
 
     overlay.querySelector("#f-type-row").addEventListener("click", function (e) {
       var btn = e.target.closest("[data-expense-type]");
@@ -223,10 +267,14 @@ App.forms = (function () {
       if (newType === selectedExpenseType) return;
       selectedExpenseType = newType;
       selectChip(overlay, "#f-type-row", btn);
-      cats.expenseCategoriesAsync(selectedExpenseType).then(function (list) {
+      cats.expenseFormContext(selectedExpenseType).then(function (ctx) {
         othersMode = false;
-        selectedCategory = list[0];
-        renderCategoryRow(list);
+        recurringChecked = false;
+        categoryList = ctx.categories;
+        recurringList = ctx.recurring;
+        selectedCategory = categoryList[0];
+        renderCategoryRow(categoryList);
+        renderPlaceRow();
       });
     });
 
@@ -299,7 +347,7 @@ App.forms = (function () {
       }
 
       var categoryPromise = othersMode
-        ? cats.resolveOrCreateCustomCategory(customCategoryText, selectedExpenseType)
+        ? cats.resolveOrCreateCustomCategory(customCategoryText, selectedExpenseType, recurringChecked)
         : Promise.resolve(selectedCategory);
 
       categoryPromise.then(function (finalCategory) {
@@ -310,6 +358,7 @@ App.forms = (function () {
           date: dateVal,
           amount: u.round2(amountVal),
           category: finalCategory,
+          place: selectedExpenseType === "Trip" ? (selectedPlace.trim() || null) : null,
           mode: selectedMode,
           cardId: selectedMode === "Credit Card" ? selectedCardId : null,
           bankAccountId: selectedMode === "Debit Card" || selectedMode === "UPI" ? selectedBankAccountId : null,
@@ -524,15 +573,29 @@ App.forms = (function () {
     return "Cash";
   }
 
-  function chipHtml(label, value, selected, dataAttr, disabled) {
+  function chipHtml(label, value, selected, dataAttr, disabled, recurring) {
     return (
       '<button type="button" class="chip' +
       (selected ? " chip-selected" : "") +
       (disabled ? " chip-disabled" : "") +
+      (recurring ? " chip-recurring" : "") +
       '" ' + dataAttr + '="' + u.escapeHtml(value) + '"' +
       (disabled ? ' title="No options available yet"' : "") +
+      (recurring ? ' title="Suggested category"' : "") +
       ">" +
+      (recurring ? "★ " : "") +
       u.escapeHtml(label) +
+      "</button>"
+    );
+  }
+
+  // A plain full-width list row used for the Category picker, as an
+  // alternative to a wall of wrapped chips — value defaults to label.
+  function categoryRowHtml(label, selected, value) {
+    return (
+      '<button type="button" class="category-list-row' + (selected ? " selected" : "") + '" data-category="' + u.escapeHtml(value || label) + '">' +
+      "<span>" + u.escapeHtml(label) + "</span>" +
+      (selected ? '<span class="category-check">✓</span>' : "") +
       "</button>"
     );
   }

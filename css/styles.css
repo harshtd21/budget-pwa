@@ -59,6 +59,7 @@ input {
 }
 
 .icon-btn {
+  position: relative;
   width: 40px;
   height: 40px;
   border-radius: 12px;
@@ -72,6 +73,22 @@ input {
 
 .icon-btn:active {
   opacity: 0.7;
+}
+
+.icon-btn-active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.icon-btn-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--expense);
+  border: 2px solid var(--card-bg);
 }
 
 /* ---------- Banner (Home) ---------- */
@@ -417,6 +434,68 @@ input {
   color: #fff;
 }
 
+.chip-recurring:not(.chip-selected) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.category-suggested-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.category-suggested-row {
+  margin-bottom: 16px;
+}
+
+.category-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.category-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  font-size: 15px;
+  color: var(--text-primary);
+}
+
+.category-list-row.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--card-bg));
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.category-check {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.recurring-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.recurring-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
 .field-error {
   color: var(--expense);
   font-size: 13px;
@@ -496,6 +575,33 @@ input {
 
 .legend-dot.income { background: var(--income); }
 .legend-dot.expense { background: var(--expense); }
+
+.filter-active-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--card-bg));
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.filter-active-bar span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-active-bar button {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 13px;
+}
 
 /* ---------- Accounts ---------- */
 
