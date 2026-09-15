@@ -52,6 +52,23 @@ App.utils = (function () {
     return dateToISO(d);
   }
 
+  function ordinal(n) {
+    var rem100 = n % 100;
+    if (rem100 >= 11 && rem100 <= 13) return n + "th";
+    switch (n % 10) {
+      case 1: return n + "st";
+      case 2: return n + "nd";
+      case 3: return n + "rd";
+      default: return n + "th";
+    }
+  }
+
+  function statementDayISO(iso, day) {
+    var d = parseISO(iso);
+    var lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    return dateToISO(new Date(d.getFullYear(), d.getMonth(), Math.min(day, lastDay)));
+  }
+
   function startOfMonth(iso) {
     var d = parseISO(iso);
     return dateToISO(new Date(d.getFullYear(), d.getMonth(), 1));
@@ -152,6 +169,8 @@ App.utils = (function () {
     addDays: addDays,
     addMonths: addMonths,
     addYears: addYears,
+    ordinal: ordinal,
+    statementDayISO: statementDayISO,
     startOfMonth: startOfMonth,
     endOfMonth: endOfMonth,
     startOfYear: startOfYear,

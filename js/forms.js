@@ -283,7 +283,7 @@ App.forms = (function () {
       if (selectedMode === "Credit Card") {
         row.innerHTML = cardList.length
           ? '<label class="field-label">Card</label><div class="chip-row" id="f-link-row">' +
-            cardList.map(function (c) { return chipHtml(c.bankName, c.id, c.id === selectedCardId, "data-link-id"); }).join("") +
+            cardList.map(function (c) { return chipHtml(App.derived.creditCardLabel(c), c.id, c.id === selectedCardId, "data-link-id"); }).join("") +
             "</div>"
           : '<p class="field-hint">No credit cards added yet — add one in the Profile tab to track this card’s balance automatically.</p>';
       } else if (selectedMode === "Debit Card" || selectedMode === "UPI") {
@@ -463,7 +463,7 @@ App.forms = (function () {
       } else if (selectedTo === "Credit Card") {
         row.innerHTML =
           '<div class="chip-row" id="f-to-link">' +
-          cardList.map(function (c) { return chipHtml(c.bankName, c.id, c.id === selectedToCardId, "data-id"); }).join("") +
+          cardList.map(function (c) { return chipHtml(App.derived.creditCardLabel(c), c.id, c.id === selectedToCardId, "data-id"); }).join("") +
           "</div>";
         row.querySelector("#f-to-link").addEventListener("click", function (e) {
           var btn = e.target.closest("[data-id]");

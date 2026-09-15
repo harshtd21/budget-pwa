@@ -28,13 +28,12 @@ App.creditCards = (function () {
 
   function rowHtml(c, txs) {
     var s = App.derived.cardState(c, txs);
+    var day = App.derived.effectiveStatementDay(c);
     return (
       '<div class="item-row" data-id="' + c.id + '">' +
       '<div class="item-main">' +
-      '<div class="item-title">' + u.escapeHtml(c.bankName) + "</div>" +
-      (c.statementStartDate && c.statementEndDate
-        ? '<div class="item-sub">' + c.statementStartDate + " to " + c.statementEndDate + "</div>"
-        : "") +
+      '<div class="item-title">' + u.escapeHtml(App.derived.creditCardLabel(c)) + "</div>" +
+      (day ? '<div class="item-sub">Statement on the ' + u.ordinal(day) + "</div>" : "") +
       "</div>" +
       '<div class="item-value">' + u.formatCurrency(s.amountPayable) + "</div>" +
       "</div>"
@@ -43,8 +42,7 @@ App.creditCards = (function () {
 
   function openForm(existing, container, txs) {
     var isEdit = !!existing;
-    var startDate = existing && existing.statementStartDate ? existing.statementStartDate : u.startOfMonth(u.todayISO());
-    var endDate = existing && existing.statementEndDate ? existing.statementEndDate : u.todayISO();
+    var statementDay = existing ? App.derived.effectiveStatementDay(existing) : null;
     var overlay = document.createElement("div");
     overlay.className = "sheet-backdrop";
     overlay.innerHTML =
@@ -55,18 +53,18 @@ App.creditCards = (function () {
       '<button type="button" class="form-save" data-action="save">Save</button>' +
       "</div>" +
       '<div class="form-body">' +
-      '<label class="field-label">Bank Name</label>' +
+      '<label class="field-label">Bank</label>' +
       '<input type="text" class="field-input" id="c-bank" value="' + (existing ? u.escapeHtml(existing.bankName) : "") + '">' +
-      '<label class="field-label">Statement Start Date</label>' +
-      '<input type="date" class="field-input" id="c-start" value="' + startDate + '">' +
-      '<label class="field-label">Statement End Date</label>' +
-      '<input type="date" class="field-input" id="c-end" value="' + endDate + '">' +
-      '<p class="field-hint">Amount Payable only counts expenses and payments dated within this range — update these to match each new statement period.</p>' +
+      '<label class="field-label">Credit Card Name</label>' +
+      '<input type="text" class="field-input" id="c-name" value="' + (existing && existing.cardName ? u.escapeHtml(existing.cardName) : "") + '">' +
+      '<label class="field-label">Statement Generation Day</label>' +
+      '<input type="number" inputmode="numeric" min="1" max="31" class="field-input" id="c-day" placeholder="e.g. 20" value="' + (statementDay || "") + '">' +
+      '<p class="field-hint">The day of the month your statement is generated — Amount Payable is tracked for the current cycle since that date, rolling over automatically each month (a day past the end of a short month falls back to its last day).</p>' +
       '<label class="field-label">Amount Payable</label>' +
       '<input type="number" inputmode="decimal" step="0.01" class="field-input" id="c-payable" placeholder="0.00" value="' + (existing ? u.formatPlain(existing.startingAmountPayable) : "") + '">' +
-      '<p class="field-hint">Rises with expenses on this card, falls when you log a Transfer from a bank account to this card as a bill payment — both scoped to the statement dates above.</p>' +
+      '<p class="field-hint">Rises with expenses on this card, falls when you log a Transfer from a bank account to this card as a bill payment — both scoped to the current statement cycle.</p>' +
       (isEdit
-        ? '<p class="field-hint">Editing these corrects the starting point only — it does not remove the effect of transactions already linked to this card.</p>'
+        ? '<p class="field-hint">Editing this corrects the starting point only — it does not remove the effect of transactions already linked to this card.</p>'
         : "") +
       (isEdit ? '<button type="button" class="delete-btn" data-action="delete">Delete Credit Card</button>' : "") +
       '<p class="field-error" id="c-error"></p>' +
@@ -97,20 +95,16 @@ App.creditCards = (function () {
     function save() {
       var errorEl = overlay.querySelector("#c-error");
       var bankName = overlay.querySelector("#c-bank").value.trim();
-      var statementStart = overlay.querySelector("#c-start").value;
-      var statementEnd = overlay.querySelector("#c-end").value;
+      var cardName = overlay.querySelector("#c-name").value.trim();
+      var day = parseInt(overlay.querySelector("#c-day").value, 10);
       var payable = parseFloat(overlay.querySelector("#c-payable").value);
 
       if (!bankName) {
-        errorEl.textContent = "Please enter a bank name.";
+        errorEl.textContent = "Please enter a bank.";
         return;
       }
-      if (!statementStart || !statementEnd) {
-        errorEl.textContent = "Please enter both statement dates.";
-        return;
-      }
-      if (statementStart > statementEnd) {
-        errorEl.textContent = "Statement start date must be before the end date.";
+      if (isNaN(day) || day < 1 || day > 31) {
+        errorEl.textContent = "Please enter a valid statement generation day (1-31).";
         return;
       }
       if (isNaN(payable) || payable < 0) {
@@ -121,8 +115,8 @@ App.creditCards = (function () {
       var record = {
         id: isEdit ? existing.id : u.uuid(),
         bankName: bankName,
-        statementStartDate: statementStart,
-        statementEndDate: statementEnd,
+        cardName: cardName || null,
+        statementDay: day,
         startingAmountPayable: u.round2(payable),
         createdAt: isEdit ? existing.createdAt : new Date().toISOString(),
         updatedAt: new Date().toISOString(),

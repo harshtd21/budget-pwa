@@ -116,13 +116,41 @@ App.derived = (function () {
     });
   }
 
+  // Cards created before statementDay existed only have a legacy
+  // statementEndDate; its day-of-month is still a reasonable guess at the
+  // real cycle day, so fall back to that rather than forcing a re-edit.
+  function effectiveStatementDay(card) {
+    if (card.statementDay) return card.statementDay;
+    if (card.statementEndDate) {
+      var d = parseInt(card.statementEndDate.slice(-2), 10);
+      if (!isNaN(d)) return d;
+    }
+    return null;
+  }
+
+  function creditCardLabel(card) {
+    if (card.cardName) return card.bankName ? card.bankName + " – " + card.cardName : card.cardName;
+    return card.bankName || "";
+  }
+
   function cardState(card, txs) {
-    // Amount Payable is scoped to the card's statement period: only expenses
-    // and payments dated within [statementStartDate, statementEndDate] count.
-    // Missing dates fall back to "no lower bound" / "through today", so cards
-    // created before this field existed keep working unfiltered until edited.
-    var start = card.statementStartDate || "0000-01-01";
-    var end = card.statementEndDate || u.todayISO();
+    // Amount Payable is scoped to the card's current, still-open billing
+    // cycle: statements generate on statementDay every month (clamped to the
+    // last day of short months), so the open cycle runs from the day after
+    // the most recent generation date through today, rolling forward on its
+    // own each month rather than needing the dates hand-edited each cycle.
+    var day = effectiveStatementDay(card);
+    var today = u.todayISO();
+    var start, end;
+    if (day) {
+      var thisMonthGenDate = u.statementDayISO(today, day);
+      var lastGenDate = today >= thisMonthGenDate ? thisMonthGenDate : u.statementDayISO(u.addMonths(today, -1), day);
+      start = u.addDays(lastGenDate, 1);
+      end = today;
+    } else {
+      start = "0000-01-01";
+      end = today;
+    }
     var cardExpenses = 0;
     var paymentsToCard = 0;
     txs.forEach(function (t) {
@@ -157,6 +185,8 @@ App.derived = (function () {
     investmentState: investmentState,
     computeNetWorth: computeNetWorth,
     cardState: cardState,
+    effectiveStatementDay: effectiveStatementDay,
+    creditCardLabel: creditCardLabel,
     hasLinkedTransactions: hasLinkedTransactions,
   };
 })();

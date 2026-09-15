@@ -24,6 +24,10 @@ App.statementImport = (function () {
     return pdfjsPromise;
   }
 
+  function vendorPath(dir) {
+    return (SCRIPT_URL ? new URL("../vendor/pdfjs/" + dir + "/", SCRIPT_URL).href : "vendor/pdfjs/" + dir + "/");
+  }
+
   function monthIndex(name) {
     return MONTHS.indexOf(name.toLowerCase().slice(0, 3));
   }
@@ -111,7 +115,21 @@ App.statementImport = (function () {
   // catches and fixes anything wrong before it's actually saved.
   function parsePdfFile(file, startDate, endDate) {
     return file.arrayBuffer()
-      .then(function (buf) { return loadPdfjs().then(function (pdfjsLib) { return pdfjsLib.getDocument({ data: buf }).promise; }); })
+      .then(function (buf) {
+        return loadPdfjs().then(function (pdfjsLib) {
+          // Some statements reference standard/CID fonts by predefined
+          // encoding rather than embedding a full char map — without these
+          // two resource dirs pdf.js can't resolve glyph-to-Unicode data for
+          // such fonts and throws deep inside text extraction on every page
+          // that uses them (which, for a single-font statement, is all of them).
+          return pdfjsLib.getDocument({
+            data: buf,
+            cMapUrl: vendorPath("cmaps"),
+            cMapPacked: true,
+            standardFontDataUrl: vendorPath("standard_fonts"),
+          }).promise;
+        });
+      })
       .then(function (pdf) {
         var pageNums = [];
         for (var i = 1; i <= pdf.numPages; i++) pageNums.push(i);
@@ -168,6 +186,21 @@ App.statementImport = (function () {
     });
   }
 
+  // Statements don't align to calendar months — a card generating on the
+  // 20th covers the 21st of the prior month through the 20th of this one.
+  // `monthValue` (from a <input type="month">, e.g. "2026-08") names the
+  // month the statement GENERATED in; the cycle it covers spans back into
+  // the month before.
+  function cycleRangeForCard(card, monthValue) {
+    if (!card || !monthValue) return null;
+    var day = App.derived.effectiveStatementDay(card);
+    if (!day) return null;
+    var refIso = monthValue + "-01";
+    var end = u.statementDayISO(refIso, day);
+    var start = u.addDays(u.statementDayISO(u.addMonths(refIso, -1), day), 1);
+    return { start: start, end: end };
+  }
+
   function renderSetupStep(cards) {
     var overlay = document.createElement("div");
     overlay.className = "sheet-backdrop";
@@ -182,12 +215,13 @@ App.statementImport = (function () {
       '<span style="width:52px;"></span>' +
       "</div>" +
       '<div class="form-body">' +
-      '<label class="field-label">Month</label>' +
+      '<label class="field-label">Statement Month</label>' +
       '<input type="month" class="field-input" id="si-month" value="' + selectedMonth + '">' +
       '<label class="field-label">Credit Card</label>' +
       '<div class="chip-row" id="si-card-row">' +
-      cards.map(function (c, idx) { return '<button type="button" class="chip' + (idx === 0 ? " chip-selected" : "") + '" data-card-id="' + c.id + '">' + u.escapeHtml(c.bankName) + "</button>"; }).join("") +
+      cards.map(function (c, idx) { return '<button type="button" class="chip' + (idx === 0 ? " chip-selected" : "") + '" data-card-id="' + c.id + '">' + u.escapeHtml(App.derived.creditCardLabel(c)) + "</button>"; }).join("") +
       "</div>" +
+      '<p class="field-hint" id="si-range-hint"></p>' +
       '<label class="field-label">Statement PDF</label>' +
       '<input type="file" accept="application/pdf" id="si-file" style="display:none;">' +
       '<button type="button" class="secondary-btn" id="si-file-btn">Choose PDF…</button>' +
@@ -198,15 +232,27 @@ App.statementImport = (function () {
       "</div>";
     document.body.appendChild(overlay);
 
+    var rangeHintEl = overlay.querySelector("#si-range-hint");
+    function updateRangeHint() {
+      var card = cards.find(function (c) { return c.id === selectedCardId; });
+      var range = cycleRangeForCard(card, selectedMonth);
+      rangeHintEl.textContent = range
+        ? "Covers transactions from " + range.start + " to " + range.end + "."
+        : "This card has no statement generation day set yet — edit it in Profile to set one.";
+    }
+    updateRangeHint();
+
     overlay.querySelector("#si-card-row").addEventListener("click", function (e) {
       var btn = e.target.closest("[data-card-id]");
       if (!btn) return;
       selectedCardId = btn.getAttribute("data-card-id");
       overlay.querySelectorAll("#si-card-row .chip").forEach(function (c) { c.classList.toggle("chip-selected", c === btn); });
+      updateRangeHint();
     });
 
     overlay.querySelector("#si-month").addEventListener("input", function (e) {
       selectedMonth = e.target.value;
+      updateRangeHint();
     });
 
     overlay.querySelector("#si-file-btn").addEventListener("click", function () {
@@ -224,18 +270,22 @@ App.statementImport = (function () {
         errorEl.textContent = "Please select a month.";
         return;
       }
-      var startDate = selectedMonth + "-01";
-      var endDate = u.endOfMonth(startDate);
+      var card = cards.find(function (c) { return c.id === selectedCardId; });
+      var range = cycleRangeForCard(card, selectedMonth);
+      if (!range) {
+        errorEl.textContent = "This card has no statement generation day set — edit it in Profile first.";
+        return;
+      }
       statusEl.textContent = "Reading " + file.name + "…";
       fileBtn.disabled = true;
 
-      parsePdfFile(file, startDate, endDate)
+      parsePdfFile(file, range.start, range.end)
         .then(function (parsed) {
           if (!parsed.rows.length) {
             var pageDetail = parsed.skippedPages && parsed.skippedPages.length
               ? " (" + parsed.skippedPages.length + " page(s) couldn't be read: " + (parsed.skippedPages[0].message || parsed.skippedPages[0].name || "unknown error") + ")"
               : "";
-            errorEl.textContent = "Couldn't find any transactions in " + u.monthLabel(startDate) + " in that PDF." + pageDetail;
+            errorEl.textContent = "Couldn't find any transactions between " + range.start + " and " + range.end + " in that PDF." + pageDetail;
             statusEl.textContent = "";
             fileBtn.disabled = false;
             return;
@@ -271,7 +321,7 @@ App.statementImport = (function () {
       '<button type="button" class="form-save" data-action="import">Import</button>' +
       "</div>" +
       '<div class="form-body">' +
-      '<p class="field-hint">Found ' + rows.length + " candidate transaction" + (rows.length === 1 ? "" : "s") + " for " + u.escapeHtml(card.bankName) + '. Uncheck or edit anything that looks wrong before importing.</p>' +
+      '<p class="field-hint">Found ' + rows.length + " candidate transaction" + (rows.length === 1 ? "" : "s") + " for " + u.escapeHtml(App.derived.creditCardLabel(card)) + '. Uncheck or edit anything that looks wrong before importing.</p>' +
       '<div class="item-list" id="si-review-list">' +
       rows.map(function (row, idx) { return reviewRowHtml(row, idx); }).join("") +
       "</div>" +

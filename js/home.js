@@ -56,7 +56,7 @@ App.home = (function () {
       var txs = r[0];
       var bankMap = {}, cardMap = {};
       r[1].forEach(function (a) { bankMap[a.id] = a.bankName; });
-      r[2].forEach(function (c) { cardMap[c.id] = c.bankName; });
+      r[2].forEach(function (c) { cardMap[c.id] = App.derived.creditCardLabel(c); });
       var income = 0, expense = 0;
       txs.forEach(function (t) {
         if (t.type === "income") income += t.amount;
@@ -207,7 +207,7 @@ App.home = (function () {
       });
       var bankMap = {}, cardMap = {};
       r[1].forEach(function (a) { bankMap[a.id] = a.bankName; });
-      r[2].forEach(function (c) { cardMap[c.id] = c.bankName; });
+      r[2].forEach(function (c) { cardMap[c.id] = App.derived.creditCardLabel(c); });
 
       var csv = buildCsv(txs, bankMap, cardMap);
       var blob = new Blob([BOM + csv], { type: "text/csv;charset=utf-8;" });
