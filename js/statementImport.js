@@ -128,7 +128,7 @@ App.statementImport = (function () {
               // bug and throw — that shouldn't sink transactions found on
               // every other page, so skip just this page and keep going.
               console.warn("statementImport: failed to read page " + pageNum + " of " + pageNums.length, err);
-              failedPages.push(pageNum);
+              failedPages.push({ page: pageNum, name: err && err.name, message: err && err.message });
               return allLines;
             });
           });
@@ -232,8 +232,10 @@ App.statementImport = (function () {
       parsePdfFile(file, startDate, endDate)
         .then(function (parsed) {
           if (!parsed.rows.length) {
-            errorEl.textContent = "Couldn't find any transactions in " + u.monthLabel(startDate) + " in that PDF." +
-              (parsed.skippedPages ? " (" + parsed.skippedPages.length + " page(s) couldn't be read.)" : "");
+            var pageDetail = parsed.skippedPages && parsed.skippedPages.length
+              ? " (" + parsed.skippedPages.length + " page(s) couldn't be read: " + (parsed.skippedPages[0].message || parsed.skippedPages[0].name || "unknown error") + ")"
+              : "";
+            errorEl.textContent = "Couldn't find any transactions in " + u.monthLabel(startDate) + " in that PDF." + pageDetail;
             statusEl.textContent = "";
             fileBtn.disabled = false;
             return;
