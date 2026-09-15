@@ -1,4 +1,4 @@
-var CACHE_NAME = "budget-pwa-v14";
+var CACHE_NAME = "budget-pwa-v15";
 var APP_SHELL = [
   "./",
   "index.html",

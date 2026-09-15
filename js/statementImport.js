@@ -115,15 +115,27 @@ App.statementImport = (function () {
       .then(function (pdf) {
         var pageNums = [];
         for (var i = 1; i <= pdf.numPages; i++) pageNums.push(i);
+        var failedPages = [];
         return pageNums.reduce(function (chain, pageNum) {
           return chain.then(function (allLines) {
             return pdf.getPage(pageNum).then(function (page) {
               return page.getTextContent().then(function (textContent) {
                 return allLines.concat(extractLines(textContent));
               });
+            }).catch(function (err) {
+              // A single malformed/unusual page (e.g. a T&C page with odd
+              // fonts or graphics state) can trip an internal pdf.js parsing
+              // bug and throw — that shouldn't sink transactions found on
+              // every other page, so skip just this page and keep going.
+              console.warn("statementImport: failed to read page " + pageNum + " of " + pageNums.length, err);
+              failedPages.push(pageNum);
+              return allLines;
             });
           });
-        }, Promise.resolve([]));
+        }, Promise.resolve([])).then(function (lines) {
+          if (failedPages.length) lines.skippedPages = failedPages;
+          return lines;
+        });
       })
       .then(function (lines) {
         var results = [];
@@ -142,7 +154,7 @@ App.statementImport = (function () {
             included: true,
           });
         });
-        return { rows: results, totalLines: lines.length };
+        return { rows: results, totalLines: lines.length, skippedPages: lines.skippedPages || null };
       });
   }
 
@@ -220,7 +232,8 @@ App.statementImport = (function () {
       parsePdfFile(file, startDate, endDate)
         .then(function (parsed) {
           if (!parsed.rows.length) {
-            errorEl.textContent = "Couldn't find any transactions in " + u.monthLabel(startDate) + " in that PDF.";
+            errorEl.textContent = "Couldn't find any transactions in " + u.monthLabel(startDate) + " in that PDF." +
+              (parsed.skippedPages ? " (" + parsed.skippedPages.length + " page(s) couldn't be read.)" : "");
             statusEl.textContent = "";
             fileBtn.disabled = false;
             return;
@@ -229,6 +242,7 @@ App.statementImport = (function () {
           renderReviewStep(selectedCardId, cards, parsed);
         })
         .catch(function (err) {
+          console.error("statementImport: failed to parse PDF", err);
           errorEl.textContent = "Couldn't read that PDF (" + err.message + "). It may be a scanned image without selectable text.";
           statusEl.textContent = "";
           fileBtn.disabled = false;
